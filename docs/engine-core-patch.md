@@ -10,8 +10,9 @@ revision remains reproducible.
 
 - **Conservative symbolic table reads.** A symbolic key can be emitted as an
   index into a reconstructed table literal only when the table is ephemeral,
-  closed, non-JIT, non-state, not a prototype array, and contains only plain
-  values with renderable keys. Dump-backed arrays, lazy constants, open tables,
+  closed, non-JIT, non-state, not a prototype array, has not already been materialized into output, and
+  contains only plain values with renderable keys. Once output has observed a
+  table, later symbolic reads remain fail-closed rather than using a stale snapshot. Dump-backed arrays, lazy constants, open tables,
   object values and reference keys remain unsupported rather than being guessed.
 - **Plain closure captures.** Scalar captures and supported computed
   expressions (`Bin`, `Un`, and `Index`) are copied into scratch registers
