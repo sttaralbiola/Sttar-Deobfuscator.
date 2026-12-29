@@ -28,7 +28,9 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 +
  impl Lifter<'_, '_> {
      pub fn index(&mut self, object: &Val, key: &Val) -> Run<Val> {
-@@ -168,11 +187,25 @@ impl Lifter<'_, '_> {
+@@ -162,14 +181,27 @@         impl Lifter<'_, '_> {
+             }
+             match known {
                  Some(value) => key = Val::int(value),
                  None if self.walk_only && expr.is_missing() => {
                      return Ok(Val::expr(Expr::Missing(None)));
@@ -52,82 +54,8 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
                      return unsupported(format!(
                          "symbolic index into a concrete VM table (key {})",
                          expr_text(expr)
-@@ -40,6 +40,25 @@ impl Lifter<'_, '_> {
-diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
---- a/src/native/src/devirt/lifter.rs
-+++ b/src/native/src/devirt/lifter.rs
-@@ -139,6 +139,8 @@     making: bool,
-     pub scope: Rc<Scope>,
-     pub jit_stack: Option<Rc<Table>>,
-     unfolding: HashSet<u32>,
-+    /// Tables already materialized into output; do not snapshot them again.
-+    emitted_tables: HashSet<u32>,
-     /// v14: writes to tables that the dump does not have.
-     pub unresolved: HashMap<(Option<Key>, Name), Val>,
-@@ -257,6 +259,7 @@             scope: Scope::new(None),
-             jit_stack: None,
-             unfolding: HashSet::new(),
-+            emitted_tables: HashSet::new(),
-             unresolved: HashMap::new(),
-             decisions: Vec::new(),
-@@ -954,6 +957,7 @@             }
-             Val::Table(table) => {
-+                self.emitted_tables.insert(table.id);
-                 if table.id == self.proto.id {
-                     return Err(Stop::Crash);
+                     ));
                  }
-@@ -1068,7 +1072,8 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
-         let node = function.node;
--        let text = &self.model.source.text;
-+        let source_file = Rc::clone(&self.model.source);
-+        let text = &source_file.text;
-         let start = text.offset(node.at.line, node.at.col)?;
-@@ -1074,6 +1079,7 @@         }
-         let mut upvalues = Vec::new();
-         let mut parts = Vec::new();
-+        let mut snapshots: Vec<(i64, E)> = Vec::new();
-         for (decl, at, field) in uses {
-             let value = match (function.env.get(decl)?, field) {
-                 (Val::Table(table), Some(field)) => table.int(field),
-@@ -1089,14 +1095,35 @@
-                 Val::Expr(expr) => match &**expr {
-                     Expr::Reg(reg) => {
-                         self.captured.insert(reg.n);
-                         upvalues.push(value.clone());
-                         super::value::Part::Reg(reg.n)
-                     }
-                     Expr::Global(name) => super::value::Part::Global(Rc::clone(name)),
--                    _ => return None,
-+                    Expr::Bin(..) | Expr::Un(..) | Expr::Index(..) => {
-+                        let snapshot = Rc::clone(expr);
-+                        let register = self.new_scratch();
-+                        snapshots.push((register, snapshot));
-+                        upvalues.push(Val::Expr(reg(register)));
-+                        super::value::Part::Reg(register)
-+                    }
-+                    _ => return None,
-                 },
--                Val::Builtin(name) => {
-+                Val::Builtin(name) if field.is_some() => {
-                     super::value::Part::Global(Rc::clone(name))
-                 }
-+                Val::Nil | Val::Bool(_) | Val::Num(_) | Val::Str(_) => {
-+                    let snapshot = constant(value.clone());
-+                    let register = self.new_scratch();
-+                    snapshots.push((register, snapshot));
-+                    upvalues.push(Val::Expr(reg(register)));
-+                    super::value::Part::Reg(register)
-+                }
-                 _ => return None,
-             };
-@@ -1102,6 +1129,12 @@             parts.push((from, to, part));
+             }
          }
-+        // Keep register captures shared; computed/scalar values are copied at
-+        // closure creation and then referenced through their scratch register.
-+        for (register, value) in snapshots {
-+            self.captured.insert(register);
-+            self.assign(reg(register), value);
-+        }
-         let source = super::value::Source {
-             text: text.text(node.at, usize::MAX)?,
-             parts,
+         let Some(key) = Key::of(&key)? else {
