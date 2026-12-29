@@ -35,12 +35,9 @@ def route_for_version(label: str) -> dict[str, Any]:
         }
     if version == "15.2":
         return {
-            "supported": False, "version": version, "profile": None, "engine": None,
-            "reason": (
-                "Luraph v15.2 is not supported by the Linux engine installed on this service. "
-                "The available v15.2 package is Windows-only and its Linux test produced "
-                "partial output, so it is not safe to use as a full-recovery backend."
-            ),
+            "supported": True, "version": version, "profile": "node-v152",
+            "engine": "Luraph v15.2 Linux analysis engine (experimental)",
+            "reason": None,
         }
     if version:
         return {
