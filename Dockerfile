@@ -28,8 +28,9 @@ RUN git clone --filter=blob:none "$ENGINE_REPO" /opt/luraph \
 WORKDIR /app
 COPY bot.py /app/bot.py
 COPY engine_quality.py /app/engine_quality.py
+COPY sample_regression.py /app/sample_regression.py
 COPY tests /app/tests
-RUN python3 -m py_compile /app/bot.py /app/engine_quality.py \
+RUN python3 -m py_compile /app/bot.py /app/engine_quality.py /app/sample_regression.py \
     && python3 -m unittest discover -s /app/tests -v \
     && useradd --create-home --uid 10001 app \
     && chmod -R a+rX /opt/luraph \
