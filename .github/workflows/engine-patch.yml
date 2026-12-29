@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "Dockerfile"
+      - "patch_engine.py"
       - "patches/**"
       - "sample_regression.py"
       - "tests/**"
@@ -23,8 +24,24 @@ jobs:
 
       - name: Test regression harness
         run: |
-          python3 -m py_compile sample_regression.py
+          python3 -m py_compile sample_regression.py patch_engine.py
           python3 -m unittest discover -s tests -v
 
       - name: Build patched Rust engine
         run: docker build --pull --progress=plain -t sttar-deobfuscator-engine-test .
+
+      - name: Export built engine for private sample regression
+        run: |
+          mkdir -p artifacts
+          docker create --name sttar-engine-export sttar-deobfuscator-engine-test
+          docker cp sttar-engine-export:/opt/luraph/src/native/target/release/luraph-deob artifacts/luraph-deob
+          docker cp sttar-engine-export:/opt/luraph/src/bin/linux-x86_64/luau-ast artifacts/luau-ast
+          docker rm sttar-engine-export
+          chmod +x artifacts/luraph-deob artifacts/luau-ast
+
+      - name: Upload engine test binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: sttar-rust-engine-linux-x86_64
+          path: artifacts/*
+          retention-days: 1
