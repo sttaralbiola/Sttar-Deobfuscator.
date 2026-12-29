@@ -4,11 +4,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-_VERSION_RE = re.compile(r"\\bLuraph\\s+v(\\d+(?:\\.\\d+)?)\\b", re.IGNORECASE)
+_VERSION_RE = re.compile(r"\bLuraph\s+v(\d+(?:\.\d+)?)\b", re.IGNORECASE)
 _LIFT_SUMMARY_RE = re.compile(
-    r"\\b(?P<functions>\\d+)\\s+functions?,\\s*"
-    r"(?P<unlifted>\\d+)\\s+unlifted blocks?,\\s*"
-    r"(?P<fallbacks>\\d+)\\s+unstructured jumps?\\b",
+    r"\b(?P<functions>\d+)\s+functions?,\s*"
+    r"(?P<unlifted>\d+)\s+unlifted blocks?,\s*"
+    r"(?P<fallbacks>\d+)\s+unstructured jumps?\b",
     re.IGNORECASE,
 )
 _NEEDLES = {
