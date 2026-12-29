@@ -88,7 +88,7 @@ main{width:min(900px,100%);margin:0 auto;padding:40px 18px 64px}.top{display:fle
 <body>
 <main>
   <div class="top"><div class="mark">S</div><div><div class="brand">STTAR TOOLS</div><div class="subbrand">Lua / Luau analysis workspace</div></div></div>
-  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Version profiles: Luraph v14.x uses the native v14 model; v15.0/v15.1 use the native v15 model. v15.2 is not supported on this Linux service.</p></header>
+  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Version profiles: Luraph v14.7–v14.9 use the native v14 model; v15.0/v15.1 use the native v15 model. v15.2 is not supported on this Linux service.</p></header>
 
   <section class="card">
     <div class="cardhead"><strong>Source file</strong><span class="tag">AUTO DETECT</span></div>
