@@ -180,14 +180,7 @@ def safe_filename(value: str) -> str:
 
 
 def strip_ansi(value: str) -> str:
-    value = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
-    value = html.unescape(value)
-    if "Deobfuscated Successfully! :3" in value:
-        value = value.replace(
-            "Deobfuscated Successfully! :3",
-            "Engine finished its pass; checking recovery completeness."
-        )
-    return value
+    return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
 
 
 def stage_for(line: str) -> tuple[int, str] | None:
@@ -323,6 +316,18 @@ async def run_job(job: Job) -> None:
                     add_event(job, "log", line="Engine finished its recovery pass.")
                     continue
                 line_text = str(obj.get("message") or obj.get("step") or obj.get("line") or obj.get("status") or text) if isinstance(obj, dict) else text
+                line_text = html.unescape(line_text)
+                if "Deobfuscated Successfully! :3" in line_text:
+                    line_text = line_text.replace(
+                        "Deobfuscated Successfully! :3",
+                        "Engine finished its pass; recovery completeness checked separately."
+                    )
+                if "[*] done:" in line_text:
+                    line_text = re.sub(
+                        r"\[\*\] done:.*",
+                        "Process finished; output produced. Recovery completeness is checked separately.",
+                        line_text
+                    )
                 classified = stage_for(line_text)
                 if classified and classified[0] > current_stage:
                     current_stage = classified[0]
@@ -341,20 +346,21 @@ async def run_job(job: Job) -> None:
             with job.output_path.open("rb") as result_file:
                 preview = result_file.read(12000).decode("utf-8", errors="replace")
             marker_count = 0
+            runtime_stubs = 0
+            marker = b'error("devirt:'
+            runtime_stub = b"local function luraph_runtime"
+            overlap = max(len(marker), len(runtime_stub)) - 1
             tail = b""
-            marker_pattern = re.compile(rb"""error\s*\(\s*['"]devirt:""", flags=re.IGNORECASE)
             with job.output_path.open("rb") as result_file:
                 while True:
                     chunk = result_file.read(1024 * 1024)
                     if not chunk:
                         break
                     block = tail + chunk
-                    marker_count += len(marker_pattern.findall(block))
-                    tail = block[-128:]
+                    marker_count += block.count(marker)
+                    runtime_stubs += block.count(runtime_stub)
+                    tail = block[-overlap:]
             engine_unlifted = int(engine_stats.get("unlifted") or 0)
-            with job.output_path.open("rb") as result_file:
-                output_text = result_file.read(min(output_size, 8 * 1024 * 1024)).decode("utf-8", errors="replace")
-            runtime_stubs = output_text.count("local function luraph_runtime")
             trace = bool(engine_stats.get("trace"))
             partial = marker_count > 0 or engine_unlifted > 0 or runtime_stubs > 0 or trace
             elapsed = time.monotonic() - started
