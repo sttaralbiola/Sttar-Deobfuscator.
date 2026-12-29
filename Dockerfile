@@ -16,8 +16,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/luraph
+COPY patches/luraph-engine.patch /tmp/luraph-engine.patch
 RUN git clone --filter=blob:none "$ENGINE_REPO" /opt/luraph \
     && git -C /opt/luraph checkout --detach "$ENGINE_COMMIT" \
+    && git -C /opt/luraph apply --check /tmp/luraph-engine.patch \
+    && git -C /opt/luraph apply /tmp/luraph-engine.patch \
     && chmod +x /opt/luraph/src/bin/linux-x86_64/luau /opt/luraph/src/bin/linux-x86_64/luau-ast \
     && cargo test --release --manifest-path /opt/luraph/src/native/Cargo.toml \
     && cargo build --release --manifest-path /opt/luraph/src/native/Cargo.toml
