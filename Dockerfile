@@ -16,11 +16,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/luraph
-COPY patches/luraph-engine.patch /tmp/luraph-engine.patch
+COPY patch_engine.py /tmp/patch_engine.py
 RUN git clone --filter=blob:none "$ENGINE_REPO" /opt/luraph \
     && git -C /opt/luraph checkout --detach "$ENGINE_COMMIT" \
-    && git -C /opt/luraph apply --check /tmp/luraph-engine.patch \
-    && git -C /opt/luraph apply /tmp/luraph-engine.patch \
+    && python3 /tmp/patch_engine.py --engine-root /opt/luraph --expected-commit "$ENGINE_COMMIT" \
     && chmod +x /opt/luraph/src/bin/linux-x86_64/luau /opt/luraph/src/bin/linux-x86_64/luau-ast \
     && cargo test --release --manifest-path /opt/luraph/src/native/Cargo.toml \
     && cargo build --release --manifest-path /opt/luraph/src/native/Cargo.toml
@@ -29,8 +28,9 @@ WORKDIR /app
 COPY bot.py /app/bot.py
 COPY engine_quality.py /app/engine_quality.py
 COPY sample_regression.py /app/sample_regression.py
+COPY patch_engine.py /app/patch_engine.py
 COPY tests /app/tests
-RUN python3 -m py_compile /app/bot.py /app/engine_quality.py /app/sample_regression.py \
+RUN python3 -m py_compile /app/bot.py /app/engine_quality.py /app/sample_regression.py /app/patch_engine.py \
     && python3 -m unittest discover -s /app/tests -v \
     && useradd --create-home --uid 10001 app \
     && chmod -R a+rX /opt/luraph \
