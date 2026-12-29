@@ -16,6 +16,11 @@ class VersionRoutingTests(unittest.TestCase):
                 self.assertTrue(route["supported"])
                 self.assertEqual(route["profile"], "native-v14")
 
+    def test_unverified_v14_version_is_rejected(self):
+        route = route_for_version("Luraph v14.6")
+        self.assertFalse(route["supported"])
+        self.assertIn("verified support range", route["reason"])
+
     def test_v15_uses_native_v15_model(self):
         for version in ("15", "15.0", "15.1"):
             with self.subTest(version=version):
