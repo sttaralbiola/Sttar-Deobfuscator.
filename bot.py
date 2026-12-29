@@ -349,17 +349,19 @@ async def run_job(job: Job) -> None:
             runtime_stubs = 0
             marker = b'error("devirt:'
             runtime_stub = b"local function luraph_runtime"
-            overlap = max(len(marker), len(runtime_stub)) - 1
-            tail = b""
+            marker_tail = b""
+            stub_tail = b""
             with job.output_path.open("rb") as result_file:
                 while True:
                     chunk = result_file.read(1024 * 1024)
                     if not chunk:
                         break
-                    block = tail + chunk
-                    marker_count += block.count(marker)
-                    runtime_stubs += block.count(runtime_stub)
-                    tail = block[-overlap:]
+                    marker_block = marker_tail + chunk
+                    stub_block = stub_tail + chunk
+                    marker_count += marker_block.count(marker)
+                    runtime_stubs += stub_block.count(runtime_stub)
+                    marker_tail = marker_block[-(len(marker) - 1):]
+                    stub_tail = stub_block[-(len(runtime_stub) - 1):]
             engine_unlifted = int(engine_stats.get("unlifted") or 0)
             trace = bool(engine_stats.get("trace"))
             partial = marker_count > 0 or engine_unlifted > 0 or runtime_stubs > 0 or trace
