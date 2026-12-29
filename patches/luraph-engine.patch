@@ -113,7 +113,14 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
          for (decl, at, field) in uses {
              let value = match (function.env.get(decl)?, field) {
                  (Val::Table(table), Some(field)) => table.int(field),
-@@ -1089,14 +1090,35 @@                     Expr::Global(name) => super::value::Part::Global(Rc::clone(name)),
+@@ -1086,14 +1086,28 @@
+                 Val::Expr(expr) => match &**expr {
+                     Expr::Reg(reg) => {
+                         self.captured.insert(reg.n);
+                         upvalues.push(value.clone());
+                         super::value::Part::Reg(reg.n)
+                     }
+                     Expr::Global(name) => super::value::Part::Global(Rc::clone(name)),
 -                    _ => return None,
 +                    Expr::Bin(..) | Expr::Un(..) | Expr::Index(..) => {
 +                        let snapshot = self.value_of(value.clone()).ok()?;
@@ -148,7 +155,3 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 +            self.captured.insert(register);
 +            self.assign(reg(register), value);
 +        }
-         let source = super::value::Source {
-             text: text.text(node.at, usize::MAX)?,
-             parts,
-         };
