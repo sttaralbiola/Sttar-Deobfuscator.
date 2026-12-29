@@ -12,7 +12,7 @@ This repository uses Render's Docker runtime and builds the pinned Linux engine 
 - Temporary input/output: disk-backed job folders; completed jobs expire after 15 minutes
 - Memory guard: the Luau child process is capped at 320 MiB by default using `DEOB_LUAU_MEM_KB`
 - Syntax validation: generated output is parsed with the patched `luau-ast` binary; the output is never executed by the validator
-- Recovery validation: unresolved VM markers, runtime stubs/errors, missing lift statistics, and nonzero control-flow fallback counts are reported as partial recovery
+- Recovery validation: unresolved VM markers, closure placeholders, runtime stubs/errors, missing lift statistics, and nonzero control-flow fallback counts are reported as partial recovery
 - Build checks: the Docker image runs the Python regression tests before creating the runtime user
 
 ## Version handling
@@ -36,7 +36,7 @@ Run locally:
 python3 -m unittest discover -s tests -v
 ```
 
-The tests cover version routing, native lift-summary parsing, control-flow fallback gating, unresolved output markers, and fail-closed recovery status.
+The tests cover version routing, native lift-summary parsing, control-flow fallback gating, unresolved VM/closure output markers, and fail-closed recovery status.
 
 ## Output watermark
 
