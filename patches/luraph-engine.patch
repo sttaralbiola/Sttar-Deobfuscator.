@@ -136,3 +136,4 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
          let source = super::value::Source {
              text: text.text(node.at, usize::MAX)?,
              parts,
+         };
