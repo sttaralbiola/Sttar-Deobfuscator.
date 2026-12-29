@@ -22,7 +22,7 @@ def route_for_version(label: str) -> dict[str, Any]:
     """Expose the engine's actual built-in v14/v15 model selection."""
     match = _VERSION_RE.search(label or "")
     version = match.group(1) if match else None
-    if version and version.startswith("14."):
+    if version in {"14.7", "14.8", "14.9"}:
         return {
             "supported": True, "version": version, "profile": "native-v14",
             "engine": "Rust native v14 model", "reason": None,
