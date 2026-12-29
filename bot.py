@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import os
 import re
@@ -179,7 +180,14 @@ def safe_filename(value: str) -> str:
 
 
 def strip_ansi(value: str) -> str:
-    return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
+    value = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
+    value = html.unescape(value)
+    if "Deobfuscated Successfully! :3" in value:
+        value = value.replace(
+            "Deobfuscated Successfully! :3",
+            "Engine finished its pass; checking recovery completeness."
+        )
+    return value
 
 
 def stage_for(line: str) -> tuple[int, str] | None:
@@ -291,6 +299,8 @@ async def run_job(job: Job) -> None:
                 if isinstance(obj, dict) and obj.get("event") == "start":
                     detected = str(obj.get("version") or obj.get("format") or "").strip()
                     if detected and detected.lower() not in {"unknown", "generic"}:
+                        version_label = detected if detected.lower().startswith("luraph") else f"Luraph {detected}"
+                        add_event(job, "detect", version=version_label)
                         add_event(job, "log", line=f"Engine detected {detected} ({obj.get('format', 'Luraph')}).")
                     continue
                 if isinstance(obj, dict) and obj.get("event") == "stage":
@@ -341,22 +351,29 @@ async def run_job(job: Job) -> None:
                     block = tail + chunk
                     marker_count += len(marker_pattern.findall(block))
                     tail = block[-128:]
-            unlifted = max(marker_count, int(engine_stats.get("unlifted") or 0))
+            engine_unlifted = int(engine_stats.get("unlifted") or 0)
+            with job.output_path.open("rb") as result_file:
+                output_text = result_file.read(min(output_size, 8 * 1024 * 1024)).decode("utf-8", errors="replace")
+            runtime_stubs = output_text.count("local function luraph_runtime")
             trace = bool(engine_stats.get("trace"))
-            partial = unlifted > 0 or trace
+            partial = marker_count > 0 or engine_unlifted > 0 or runtime_stubs > 0 or trace
             elapsed = time.monotonic() - started
+            if trace:
+                message = "The engine produced a behaviour trace instead of a full VM lift. This is diagnostic output, not recovered source."
+            elif partial:
+                message = (
+                    f"Partial recovery: engine reported {engine_unlifted} unlifted block(s); "
+                    f"the output contains {marker_count} unresolved lift marker(s) and "
+                    f"{runtime_stubs} runtime stub(s). Missing code was not recovered."
+                )
+            else:
+                message = "The output passed the engine's recovery checks. Review unfamiliar code before running it."
             job.result = {
                 "job_id": job.job_id, "file": "Sttar-Deobfuscated.txt",
                 "bytes": output_size, "seconds": elapsed, "partial": partial,
-                "unlifted": unlifted, "functions": engine_stats.get("functions"),
-                "trace": trace,
-                "message": (
-                    "The engine produced a behaviour trace instead of a full VM lift. Review it as diagnostic output."
-                    if trace else
-                    f"Partial recovery: {unlifted} unresolved VM block(s) remain. Review the output before using it."
-                    if partial else "The output file is ready. Review unfamiliar code before running it."
-                ),
-                "preview": preview,
+                "unlifted": engine_unlifted, "lift_markers": marker_count,
+                "runtime_stubs": runtime_stubs, "functions": engine_stats.get("functions"),
+                "trace": trace, "message": message, "preview": preview,
             }
             job.status = "done"
             add_event(job, "done", **job.result)
