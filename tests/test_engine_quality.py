@@ -59,6 +59,7 @@ class LiftMetricTests(unittest.TestCase):
         content = (
             b'error("devirt: broken")\n'
             b'local function luraph_runtime(...) end\n'
+            b'function(...) --[[ closure ]] end\n'
             b'error("Luraph runtime function, not lifted")'
         )
         with tempfile.TemporaryDirectory() as directory:
@@ -66,18 +67,19 @@ class LiftMetricTests(unittest.TestCase):
             path.write_bytes(content)
             counts = scan_output(path, chunk_size=7)
         self.assertEqual(counts, {
-            "lift_markers": 1, "runtime_stubs": 1, "runtime_errors": 1,
+            "lift_markers": 1, "runtime_stubs": 1, "closure_stubs": 1,
+            "runtime_errors": 1,
         })
 
     def test_unknown_control_flow_metric_fails_closed(self):
         self.assertTrue(is_partial_recovery(
             trace=False, unlifted=0, unstructured_jumps=None,
-            counts={"lift_markers": 0, "runtime_stubs": 0, "runtime_errors": 0},
+            counts={"lift_markers": 0, "runtime_stubs": 0, "closure_stubs": 0, "runtime_errors": 0},
             syntax_valid=True,
         ))
 
     def test_complete_result_requires_every_gate(self):
-        counts = {"lift_markers": 0, "runtime_stubs": 0, "runtime_errors": 0}
+        counts = {"lift_markers": 0, "runtime_stubs": 0, "closure_stubs": 0, "runtime_errors": 0}
         self.assertFalse(is_partial_recovery(
             trace=False, unlifted=0, unstructured_jumps=0,
             counts=counts, syntax_valid=True,
