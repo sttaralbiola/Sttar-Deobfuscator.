@@ -52,8 +52,8 @@ class LiftMetricTests(unittest.TestCase):
 
     def test_scan_counts_tokens_split_across_chunks(self):
         content = (
-            b'error("devirt: broken")\\n'
-            b'local function luraph_runtime(...) end\\n'
+            b'error("devirt: broken")\n'
+            b'local function luraph_runtime(...) end\n'
             b'error("Luraph runtime function, not lifted")'
         )
         with tempfile.TemporaryDirectory() as directory:
