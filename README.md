@@ -14,6 +14,7 @@ This repository uses Render's Docker runtime and builds the pinned Linux engine 
 - Syntax validation: generated output is parsed with the patched `luau-ast` binary; the output is never executed by the validator
 - Recovery validation: unresolved VM markers, closure placeholders, runtime stubs/errors, missing lift statistics, and nonzero control-flow fallback counts are reported as partial recovery
 - Build checks: the Docker image runs the Python regression tests before creating the runtime user
+- Health check: `/health`
 
 ## Version handling
 
