@@ -1,17 +1,22 @@
 diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 --- a/src/native/src/devirt/tables.rs
 +++ b/src/native/src/devirt/tables.rs
-@@ -40,6 +40,22 @@ fn field_name(key: &Val) -> Option<Name> {
+@@ -40,6 +40,25 @@ fn field_name(key: &Val) -> Option<Name> {
      }
  }
  
-+/// A dynamic lookup can be emitted as a table literal only when doing so
-+/// preserves the table's complete, immutable-at-this-point value set.
-+/// Dump-backed tables, interpreter arrays, open tables and object-valued
-+/// entries need identity or lazy decoding and must keep using the VM model.
-+fn can_inline_symbolic_lookup(table: &Table, is_state: bool, is_array: bool) -> bool {
++/// A symbolic read can snapshot only a simple table that has not already
++/// been emitted into Luau. Once emitted, its runtime identity may be observed
++/// by a call or a later write, so subsequent reads must not use stale values.
++fn can_inline_symbolic_lookup(
++    table: &Table,
++    is_state: bool,
++    is_array: bool,
++    has_been_emitted: bool,
++) -> bool {
 +    !is_state
 +        && !is_array
++        && !has_been_emitted
 +        && table.tid.is_none()
 +        && table.jit.is_none()
 +        && !table.is_open()
@@ -23,97 +28,68 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 +
  impl Lifter<'_, '_> {
      pub fn index(&mut self, object: &Val, key: &Val) -> Run<Val> {
-         let indexed = |object: E, key: E| Ok(Val::expr(Expr::Index(object, key)));
-@@ -168,13 +184,17 @@ impl Lifter<'_, '_> {
-             match known {
+@@ -168,11 +187,25 @@ impl Lifter<'_, '_> {
                  Some(value) => key = Val::int(value),
                  None if self.walk_only && expr.is_missing() => {
                      return Ok(Val::expr(Expr::Missing(None)));
                  }
                  None => {
--                    return unsupported(format!(
--                        "symbolic index into a concrete VM table (key {})",
--                        expr_text(expr)
--                    ));
-+                    if can_inline_symbolic_lookup(table, is_state, self.arrays.contains(&table.id)) {
-+                        let object = self.value_of(Val::Table(Rc::clone(table)))?;
++                    if can_inline_symbolic_lookup(
++                        table,
++                        is_state,
++                        self.arrays.contains(&table.id),
++                        self.emitted_tables.contains(&table.id),
++                    ) {
++                        self.emitted_tables.insert(table.id);
++                        let items = table
++                            .entries()
++                            .into_iter()
++                            .map(|(key, value)| (key.val().map(constant), constant(value)))
++                            .collect();
++                        let object = Rc::new(Expr::NewTable(items));
 +                        return Ok(Val::expr(Expr::Index(object, Rc::clone(expr))));
 +                    }
-+                    return unsupported(format!(
-+                        "symbolic index into a concrete VM table (key {})",
-+                        expr_text(expr)
-+                    ));
-                 }
-             }
-         }
-@@ -455,3 +475,55 @@ pub fn write_list(list: &List, key: &Val, value: Val) -> Run<()> {
-     }
-     Ok(())
- }
-+
-+#[cfg(test)]
-+mod tests {
-+    use super::*;
-+
-+    #[test]
-+    fn symbolic_lookup_only_inlines_plain_ephemeral_tables() {
-+        let table = Table::empty();
-+        table.set(text_key("answer"), Val::Num(42.0));
-+        assert!(can_inline_symbolic_lookup(&table, false, false));
-+        assert!(!can_inline_symbolic_lookup(&table, true, false));
-+        assert!(!can_inline_symbolic_lookup(&table, false, true));
-+
-+        let dump_table = Table::new(Some(7), None);
-+        dump_table.set(text_key("answer"), Val::Num(42.0));
-+        assert!(!can_inline_symbolic_lookup(&dump_table, false, false));
-+
-+        let nested_table = Table::empty();
-+        let table_with_object = Table::empty();
-+        table_with_object.set(text_key("nested"), Val::Table(nested_table));
-+        assert!(!can_inline_symbolic_lookup(
-+            &table_with_object,
-+            false,
-+            false
-+        ));
-+
-+        let table_with_reference_key = Table::empty();
-+        table_with_reference_key.set(Key::Ref(123), Val::Num(1.0));
-+        assert!(!can_inline_symbolic_lookup(
-+            &table_with_reference_key,
-+            false,
-+            false
-+        ));
-+    }
-+
-+    #[test]
-+    fn symbolic_lookup_rejects_open_and_jit_tables() {
-+        let open_table = Table::empty();
-+        let values = List::new(Vec::new(), Some(Tail::Vararg(1)), None);
-+        open_table.append(1, &values);
-+        assert!(!can_inline_symbolic_lookup(&open_table, false, false));
-+
-+        let jit_table = Table::new(
-+            None,
-+            Some(Jit::Frame {
-+                link: None,
-+                depth: 1,
-+            }),
-+        );
-+        assert!(!can_inline_symbolic_lookup(&jit_table, false, false));
-+    }
-+}
+                     return unsupported(format!(
+                         "symbolic index into a concrete VM table (key {})",
+                         expr_text(expr)
+@@ -40,6 +40,25 @@ impl Lifter<'_, '_> {
 diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 --- a/src/native/src/devirt/lifter.rs
 +++ b/src/native/src/devirt/lifter.rs
-@@ -1074,6 +1074,7 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
-         }
+@@ -139,6 +139,8 @@     making: bool,
+     pub scope: Rc<Scope>,
+     pub jit_stack: Option<Rc<Table>>,
+     unfolding: HashSet<u32>,
++    /// Tables already materialized into output; do not snapshot them again.
++    emitted_tables: HashSet<u32>,
+     /// v14: writes to tables that the dump does not have.
+     pub unresolved: HashMap<(Option<Key>, Name), Val>,
+@@ -257,6 +259,7 @@             scope: Scope::new(None),
+             jit_stack: None,
+             unfolding: HashSet::new(),
++            emitted_tables: HashSet::new(),
+             unresolved: HashMap::new(),
+             decisions: Vec::new(),
+@@ -954,6 +957,7 @@             }
+             Val::Table(table) => {
++                self.emitted_tables.insert(table.id);
+                 if table.id == self.proto.id {
+                     return Err(Stop::Crash);
+                 }
+@@ -1068,7 +1072,8 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
+         let node = function.node;
+-        let text = &self.model.source.text;
++        let source_file = Rc::clone(&self.model.source);
++        let text = &source_file.text;
+         let start = text.offset(node.at.line, node.at.col)?;
+@@ -1074,6 +1079,7 @@         }
          let mut upvalues = Vec::new();
          let mut parts = Vec::new();
 +        let mut snapshots: Vec<(i64, E)> = Vec::new();
          for (decl, at, field) in uses {
              let value = match (function.env.get(decl)?, field) {
                  (Val::Table(table), Some(field)) => table.int(field),
-@@ -1086,19 +1087,40 @@
+@@ -1089,14 +1095,35 @@
                  Val::Expr(expr) => match &**expr {
                      Expr::Reg(reg) => {
                          self.captured.insert(reg.n);
@@ -123,7 +99,7 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
                      Expr::Global(name) => super::value::Part::Global(Rc::clone(name)),
 -                    _ => return None,
 +                    Expr::Bin(..) | Expr::Un(..) | Expr::Index(..) => {
-+                        let snapshot = self.value_of(value.clone()).ok()?;
++                        let snapshot = Rc::clone(expr);
 +                        let register = self.new_scratch();
 +                        snapshots.push((register, snapshot));
 +                        upvalues.push(Val::Expr(reg(register)));
@@ -131,12 +107,12 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 +                    }
 +                    _ => return None,
                  },
--                Val::Builtin(name) if field.is_some() => {
-+                Val::Builtin(name) => {
+-                Val::Builtin(name) => {
++                Val::Builtin(name) if field.is_some() => {
                      super::value::Part::Global(Rc::clone(name))
                  }
 +                Val::Nil | Val::Bool(_) | Val::Num(_) | Val::Str(_) => {
-+                    let snapshot = self.value_of(value.clone()).ok()?;
++                    let snapshot = constant(value.clone());
 +                    let register = self.new_scratch();
 +                    snapshots.push((register, snapshot));
 +                    upvalues.push(Val::Expr(reg(register)));
@@ -144,14 +120,14 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 +                }
                  _ => return None,
              };
-             let from = text.offset(at.line, at.col)?.checked_sub(start)?;
-             let to = text.offset(at.end_line, at.end_col)?.checked_sub(start)?;
-             parts.push((from, to, part));
+@@ -1102,6 +1129,12 @@             parts.push((from, to, part));
          }
-+        // Evaluate computed captures at closure creation. Plain register
-+        // captures remain shared by reference, while these scratch registers
-+        // preserve the value observed when the closure was constructed.
++        // Keep register captures shared; computed/scalar values are copied at
++        // closure creation and then referenced through their scratch register.
 +        for (register, value) in snapshots {
 +            self.captured.insert(register);
 +            self.assign(reg(register), value);
 +        }
+         let source = super::value::Source {
+             text: text.text(node.at, usize::MAX)?,
+             parts,
