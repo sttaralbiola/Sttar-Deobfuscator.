@@ -17,6 +17,15 @@ from urllib.parse import unquote
 
 from aiohttp import web
 
+from engine_quality import (
+    is_partial_recovery,
+    match_unstructured_jumps,
+    parse_lift_summary,
+    recovery_message,
+    route_for_version,
+    scan_output,
+)
+
 APP_DIR = Path(__file__).resolve().parent
 ENGINE_ROOT = Path(os.environ.get("DEOB_ROOT", "/opt/luraph"))
 ENGINE_BIN = Path(os.environ.get("DEOB_BIN", ENGINE_ROOT / "src/native/target/release/luraph-deob"))
@@ -29,6 +38,7 @@ MAX_OUTPUT = max(1, int(float(os.environ.get("MAX_OUTPUT_MB", "30")) * 1024 * 10
 JOB_TIMEOUT = max(60, int(os.environ.get("JOB_TIMEOUT_SECONDS", "900")))
 MAX_ACTIVE_JOBS = max(1, int(os.environ.get("MAX_ACTIVE_JOBS", "5")))
 RESULT_TTL = max(300, int(os.environ.get("RESULT_TTL_SECONDS", "900")))
+SYNTAX_CHECK_TIMEOUT = max(5, min(120, int(os.environ.get("SYNTAX_CHECK_TIMEOUT_SECONDS", "45"))))
 POLL_LOG_LIMIT = 400
 
 WORKERS = asyncio.Semaphore(1)
@@ -43,6 +53,8 @@ class Job:
     folder: Path
     input_path: Path
     output_path: Path
+    version: str = "Automatic engine detection"
+    engine_profile: str = "native-auto"
     status: str = "queued"
     created_at: float = field(default_factory=time.time)
     updated_at: float = field(default_factory=time.time)
@@ -76,7 +88,7 @@ main{width:min(900px,100%);margin:0 auto;padding:40px 18px 64px}.top{display:fle
 <body>
 <main>
   <div class="top"><div class="mark">S</div><div><div class="brand">STTAR TOOLS</div><div class="subbrand">Lua / Luau analysis workspace</div></div></div>
-  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Linux engine targets: Luraph v14, v15 and v15.1. v15.2 is not verified on this server.</p></header>
+  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Version profiles: Luraph v14.7–v14.9 use the native v14 model; v15.0/v15.1 use the native v15 model. v15.2 is not supported on this Linux service.</p></header>
 
   <section class="card">
     <div class="cardhead"><strong>Source file</strong><span class="tag">AUTO DETECT</span></div>
@@ -119,7 +131,7 @@ for(const name of ['dragover','dragleave','drop'])$('drop').addEventListener(nam
 function appendLog(line){const node=document.createElement('span');node.className='logline';node.textContent=line;$('console').appendChild(node);while($('console').childNodes.length>350)$('console').firstChild.remove();$('console').scrollTop=$('console').scrollHeight}
 function step(n){stageIds.forEach((id,i)=>$(id).className='step '+(i<n?'done':i===n?'active':''))}
 function finishTimer(){busy=false;clearInterval(clock);updateButton()}
-function event(e){if(e.type==='queued')$('status').textContent='Waiting for an available worker…';if(e.type==='detect'){ $('version').textContent=e.version||'Luraph format detected'; appendLog('Version detection: '+(e.version||'automatic signature detection'));}if(e.type==='stage'){const p=Number(e.phase)||0;step(Math.max(0,Math.min(2,p)));$('status').textContent=(e.label||['Capturing protected program','Lifting virtual machine','Writing recovered source'][p]||'Working…')+(e.round!=null?' · round '+e.round:'')}if(e.type==='log')appendLog(e.line||'');if(e.type==='beat'){$('elapsed').textContent=Math.floor((Date.now()-start)/1000)+'s'}if(e.type==='error'){$('status').textContent='Deobfuscation failed';appendLog('ERROR: '+(e.message||'Unknown error'));finishTimer()}if(e.type==='done'){step(3);finishTimer();$('status').textContent=e.partial?'Partial recovery — output is incomplete':'Finished';$('resulttitle').textContent=e.trace?'Behaviour trace only':e.partial?'Partial recovery':'Deobfuscation complete';$('resultmeta').textContent=`${fmt(e.bytes||0)} output · ${Number(e.seconds||0).toFixed(1)}s`+(e.functions!=null?` · ${e.functions} functions`:'')+(e.partial?` · ${e.unlifted||0} engine-reported unlifted blocks · ${e.lift_markers||0} unresolved markers · ${e.runtime_stubs||0} runtime stubs`:'');$('notice').textContent=e.message||'Output is ready.';$('notice').className='notice '+(e.partial?'':'good');$('preview').textContent=e.preview||'No text preview available.';$('download').href='/download/'+encodeURIComponent(e.job_id);$('result').classList.remove('hidden');$('result').scrollIntoView({behavior:'smooth',block:'start'})}}
+function event(e){if(e.type==='queued')$('status').textContent='Waiting for an available worker…';if(e.type==='detect'){ $('version').textContent=[e.version,e.engine].filter(Boolean).join(' · ')||'Luraph format detected'; appendLog('Version detection: '+(e.version||'automatic signature detection')+(e.engine?' · '+e.engine:''));}if(e.type==='stage'){const p=Number(e.phase)||0;step(Math.max(0,Math.min(2,p)));$('status').textContent=(e.label||['Capturing protected program','Lifting virtual machine','Writing recovered source'][p]||'Working…')+(e.round!=null?' · round '+e.round:'')}if(e.type==='log')appendLog(e.line||'');if(e.type==='beat'){$('elapsed').textContent=Math.floor((Date.now()-start)/1000)+'s'}if(e.type==='error'){$('status').textContent='Deobfuscation failed';appendLog('ERROR: '+(e.message||'Unknown error'));finishTimer()}if(e.type==='done'){step(3);finishTimer();$('status').textContent=e.partial?'Partial recovery — output is incomplete':'Finished';$('resulttitle').textContent=e.trace?'Behaviour trace only':e.partial?'Partial recovery':'Deobfuscation complete';$('resultmeta').textContent=`${fmt(e.bytes||0)} output · ${Number(e.seconds||0).toFixed(1)}s`+(e.functions!=null?` · ${e.functions} functions`:'')+(e.unlifted!=null?` · ${e.unlifted} unlifted blocks`:' · lift stats unavailable')+(e.unstructured_jumps!=null?` · ${e.unstructured_jumps} unstructured jumps`:' · CFG stats unavailable')+(e.syntax_valid?' · syntax valid':' · syntax check failed')+(e.partial?` · ${e.lift_markers||0} unresolved markers · ${e.closure_stubs||0} closure stubs · ${e.runtime_stubs||0} runtime stubs`:'');$('notice').textContent=e.message||'Output is ready.';$('notice').className='notice '+(e.partial?'':'good');$('preview').textContent=e.preview||'No text preview available.';$('download').href='/download/'+encodeURIComponent(e.job_id);$('result').classList.remove('hidden');$('result').scrollIntoView({behavior:'smooth',block:'start'})}}
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 $('go').onclick=async()=>{
   if(!selected||busy)return;
@@ -231,14 +243,41 @@ async def kill_process_group(proc: asyncio.subprocess.Process) -> None:
         proc.kill()
 
 
+async def validate_luau_output(path: Path) -> tuple[bool, str]:
+    """Parse the generated file with Luau's AST tool; never execute the output."""
+    proc: asyncio.subprocess.Process | None = None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            str(LUAU_AST_BIN), str(path),
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
+            limit=64 * 1024,
+        )
+        _, stderr = await asyncio.wait_for(proc.communicate(), timeout=SYNTAX_CHECK_TIMEOUT)
+        if proc.returncode == 0:
+            return True, ""
+        detail = (stderr or b"").decode("utf-8", errors="replace").strip()
+        return False, (detail or f"Luau parser exited with code {proc.returncode}")[:500]
+    except asyncio.TimeoutError:
+        if proc:
+            await kill_process_group(proc)
+        return False, f"Luau syntax check exceeded {SYNTAX_CHECK_TIMEOUT} seconds"
+    except Exception as exc:
+        if proc:
+            await kill_process_group(proc)
+        return False, (str(exc).strip() or "Luau syntax validation could not run")[:500]
+
+
 async def run_job(job: Job) -> None:
-    engine_stats: dict[str, Any] = {}
+    engine_stats: dict[str, Any] = {"summaries": []}
     proc: asyncio.subprocess.Process | None = None
     try:
         add_event(job, "queued", message="Waiting for the available engine worker…")
         async with WORKERS:
             job.status = "running"
             add_event(job, "stage", phase=0, label="Starting isolated analysis")
+            add_event(job, "log", line=f"Engine profile: {job.engine_profile} ({job.version})")
             add_event(job, "log", line="Starting the Luraph analysis engine…")
             env = os.environ.copy()
             env.update({
@@ -293,7 +332,7 @@ async def run_job(job: Job) -> None:
                     detected = str(obj.get("version") or obj.get("format") or "").strip()
                     if detected and detected.lower() not in {"unknown", "generic"}:
                         version_label = detected if detected.lower().startswith("luraph") else f"Luraph {detected}"
-                        add_event(job, "detect", version=version_label)
+                        add_event(job, "detect", version=version_label, engine=job.engine_profile)
                         add_event(job, "log", line=f"Engine detected {detected} ({obj.get('format', 'Luraph')}).")
                     continue
                 if isinstance(obj, dict) and obj.get("event") == "stage":
@@ -317,6 +356,9 @@ async def run_job(job: Job) -> None:
                     continue
                 line_text = str(obj.get("message") or obj.get("step") or obj.get("line") or obj.get("status") or text) if isinstance(obj, dict) else text
                 line_text = html.unescape(line_text)
+                summary = parse_lift_summary(line_text)
+                if summary:
+                    engine_stats.setdefault("summaries", []).append(summary)
                 if "Deobfuscated Successfully! :3" in line_text:
                     line_text = line_text.replace(
                         "Deobfuscated Successfully! :3",
@@ -345,43 +387,44 @@ async def run_job(job: Job) -> None:
             output_size = job.output_path.stat().st_size
             with job.output_path.open("rb") as result_file:
                 preview = result_file.read(12000).decode("utf-8", errors="replace")
-            marker_count = 0
-            runtime_stubs = 0
-            marker = b'error("devirt:'
-            runtime_stub = b"local function luraph_runtime"
-            marker_tail = b""
-            stub_tail = b""
-            with job.output_path.open("rb") as result_file:
-                while True:
-                    chunk = result_file.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    marker_block = marker_tail + chunk
-                    stub_block = stub_tail + chunk
-                    marker_count += marker_block.count(marker)
-                    runtime_stubs += stub_block.count(runtime_stub)
-                    marker_tail = marker_block[-(len(marker) - 1):]
-                    stub_tail = stub_block[-(len(runtime_stub) - 1):]
-            engine_unlifted = int(engine_stats.get("unlifted") or 0)
+            counts = scan_output(job.output_path)
+            syntax_valid, syntax_error = await validate_luau_output(job.output_path)
+            functions_value = engine_stats.get("functions")
+            unlifted_value = engine_stats.get("unlifted")
+            functions = int(functions_value) if functions_value is not None else None
+            engine_unlifted = int(unlifted_value) if unlifted_value is not None else None
+            unstructured_jumps = match_unstructured_jumps(
+                engine_stats.get("summaries", []), functions, engine_unlifted
+            )
             trace = bool(engine_stats.get("trace"))
-            partial = marker_count > 0 or engine_unlifted > 0 or runtime_stubs > 0 or trace
+            partial = is_partial_recovery(
+                trace=trace,
+                unlifted=engine_unlifted,
+                unstructured_jumps=unstructured_jumps,
+                counts=counts,
+                syntax_valid=syntax_valid,
+            )
             elapsed = time.monotonic() - started
-            if trace:
-                message = "The engine produced a behaviour trace instead of a full VM lift. This is diagnostic output, not recovered source."
-            elif partial:
-                message = (
-                    f"Partial recovery: engine reported {engine_unlifted} unlifted block(s); "
-                    f"the output contains {marker_count} unresolved lift marker(s) and "
-                    f"{runtime_stubs} runtime stub(s). Missing code was not recovered."
-                )
-            else:
-                message = "The output passed the engine's recovery checks. Review unfamiliar code before running it."
+            message = recovery_message(
+                trace=trace,
+                unlifted=engine_unlifted,
+                unstructured_jumps=unstructured_jumps,
+                counts=counts,
+                syntax_valid=syntax_valid,
+                syntax_error=syntax_error,
+            )
             job.result = {
                 "job_id": job.job_id, "file": "Sttar-Deobfuscated.txt",
                 "bytes": output_size, "seconds": elapsed, "partial": partial,
-                "unlifted": engine_unlifted, "lift_markers": marker_count,
-                "runtime_stubs": runtime_stubs, "functions": engine_stats.get("functions"),
-                "trace": trace, "message": message, "preview": preview,
+                "unlifted": engine_unlifted, "unstructured_jumps": unstructured_jumps,
+                "lift_markers": counts["lift_markers"],
+                "runtime_stubs": counts["runtime_stubs"],
+                "closure_stubs": counts["closure_stubs"],
+                "runtime_errors": counts["runtime_errors"],
+                "functions": functions, "syntax_valid": syntax_valid,
+                "syntax_error": syntax_error, "engine_profile": job.engine_profile,
+                "version": job.version, "trace": trace,
+                "message": message, "preview": preview,
             }
             job.status = "done"
             add_event(job, "done", **job.result)
@@ -447,25 +490,24 @@ async def create_job(request: web.Request) -> web.Response:
         raise
 
     detected_version = detect_version(bytes(head))
-    if detected_version == "Luraph v15.2":
+    route = route_for_version(detected_version)
+    if route["supported"] is False:
         shutil.rmtree(folder, ignore_errors=True)
-        raise web.HTTPUnprocessableEntity(
-            text=(
-                "Luraph v15.2 was detected, but this Render Linux service currently supports "
-                "Luraph v14, v15, and v15.1 only. The supplied v15.2 package contains "
-                "Windows-only binaries, so it cannot run on this host yet."
-            )
-        )
+        raise web.HTTPUnprocessableEntity(text=route["reason"] or "This Luraph version is not supported.")
 
     active = sum(job.status in {"queued", "running"} for job in JOBS.values())
     if active >= MAX_ACTIVE_JOBS:
         shutil.rmtree(folder, ignore_errors=True)
         raise web.HTTPTooManyRequests(text="The job queue is full. Wait for a current job to finish.")
 
-    job = Job(job_id, filename, folder, input_path, output_path)
+    job = Job(
+        job_id, filename, folder, input_path, output_path,
+        version=detected_version,
+        engine_profile=route["profile"] or "native-auto",
+    )
     JOBS[job_id] = job
     add_event(job, "queued", filename=filename, size=total, message="Upload complete. Waiting for the engine worker…")
-    add_event(job, "detect", version=detected_version)
+    add_event(job, "detect", version=detected_version, engine=route["engine"])
     task = asyncio.create_task(run_job(job), name=f"deobfuscate-{job_id}")
     TASKS.add(task)
     task.add_done_callback(TASKS.discard)
