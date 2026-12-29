@@ -385,7 +385,7 @@ async def run_job(job: Job) -> None:
             }
             job.status = "done"
             add_event(job, "done", **job.result)
-            print(f"[job] {job.filename} | {output_size} output bytes | {elapsed:.1f}s | partial={unlifted}", flush=True)
+            print(f"[job] {job.filename} | {output_size} output bytes | {elapsed:.1f}s | partial={partial} | engine_unlifted={engine_unlifted} | lift_markers={marker_count} | runtime_stubs={runtime_stubs}", flush=True)
     except asyncio.CancelledError:
         if proc:
             await kill_process_group(proc)
