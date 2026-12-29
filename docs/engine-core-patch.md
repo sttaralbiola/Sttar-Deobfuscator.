@@ -1,10 +1,10 @@
 # Rust engine core patch
 
 The image build pins the upstream `2zvh/luraph` engine to
-`7396bf4ad078b23a1b493f17f3a975af31165dab`, then applies
-`patches/luraph-engine.patch` before compiling and running the Rust test suite.
-The patch is intentionally kept in this wrapper repository so the upstream
-revision remains reproducible.
+`7396bf4ad078b23a1b493f17f3a975af31165dab`, then runs `patch_engine.py`, which applies exact source-block replacements
+only when every expected upstream snippet matches exactly. The patcher also
+checks the upstream Git commit before modifying files. Any source drift aborts
+the build instead of silently applying a partial patch.
 
 ## Changes in this patch
 
@@ -20,9 +20,9 @@ revision remains reproducible.
   reference. This avoids turning those supported plain closures into opaque
   functions simply because an outer value is not a direct register/global.
 
-The Rust unit tests exercise the eligibility boundary for symbolic table
-materialization. The Docker build runs those tests as part of the pinned engine
-build.
+Rust unit tests exercise the eligibility boundary for symbolic table
+materialization. Python tests also verify that the patcher refuses missing or
+ambiguous source snippets. The Docker build runs the native Rust test suite.
 
 ## Four-sample regression gate
 
