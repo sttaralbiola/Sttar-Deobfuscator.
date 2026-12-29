@@ -28,10 +28,11 @@ class VersionRoutingTests(unittest.TestCase):
                 self.assertTrue(route["supported"])
                 self.assertEqual(route["profile"], "native-v15")
 
-    def test_v152_is_not_misreported_as_supported(self):
+    def test_v152_uses_separate_linux_engine(self):
         route = route_for_version("Luraph v15.2")
-        self.assertFalse(route["supported"])
-        self.assertIn("partial output", route["reason"])
+        self.assertTrue(route["supported"])
+        self.assertEqual(route["profile"], "node-v152")
+        self.assertIn("experimental", route["engine"].lower())
 
     def test_headerless_input_uses_auto_detection(self):
         route = route_for_version("Luraph VM signature (headerless)")

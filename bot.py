@@ -31,6 +31,11 @@ ENGINE_ROOT = Path(os.environ.get("DEOB_ROOT", "/opt/luraph"))
 ENGINE_BIN = Path(os.environ.get("DEOB_BIN", ENGINE_ROOT / "src/native/target/release/luraph-deob"))
 LUAU_BIN = Path(os.environ.get("LUAU_BIN", ENGINE_ROOT / "src/bin/linux-x86_64/luau"))
 LUAU_AST_BIN = Path(os.environ.get("LUAU_AST_BIN", ENGINE_ROOT / "src/bin/linux-x86_64/luau-ast"))
+ENGINE_152_ROOT = Path(os.environ.get("DEOB_152_ROOT", "/opt/luraph152"))
+ENGINE_152_ENTRY = Path(os.environ.get("DEOB_152_ENTRY", ENGINE_152_ROOT / "deob.js"))
+LUAU_152_BIN = Path(os.environ.get("LUAU_152_BIN", ENGINE_152_ROOT / "bin/luau"))
+LUAU_152_AST_BIN = Path(os.environ.get("LUAU_152_AST_BIN", ENGINE_152_ROOT / "bin/luau-ast"))
+NODE_BIN = os.environ.get("NODE_BIN", "node")
 PORT = int(os.environ.get("PORT", "10000"))
 MAX_INPUT_MB = max(1, int(float(os.environ.get("MAX_UPLOAD_MB", "25"))))
 MAX_INPUT = MAX_INPUT_MB * 1024 * 1024
@@ -83,12 +88,114 @@ INDEX_HTML = r'''<!doctype html>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(900px 450px at 50% -170px,rgba(91,76,207,.25),transparent 70%),var(--bg);color:var(--text);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 main{width:min(900px,100%);margin:0 auto;padding:40px 18px 64px}.top{display:flex;align-items:center;gap:12px;margin-bottom:27px}.mark{width:42px;height:42px;border:1px solid #393354;border-radius:13px;display:grid;place-items:center;background:linear-gradient(145deg,#252044,#14131e);color:#c9c2ff;font-weight:800;font-size:20px;box-shadow:0 8px 28px #0005}.brand{font-size:12px;letter-spacing:.18em;color:#bcb5ff;font-weight:750}.subbrand{font-size:12px;color:var(--muted);margin-top:2px}.hero{margin:0 0 22px}.hero h1{font-size:clamp(29px,7vw,42px);line-height:1.1;letter-spacing:-.045em;margin:0;font-weight:780}.hero p{margin:10px 0 0;color:var(--muted);max-width:640px}.card{background:linear-gradient(180deg,rgba(20,22,31,.98),rgba(15,17,24,.98));border:1px solid var(--line);border-radius:17px;padding:19px;margin:14px 0;box-shadow:0 15px 50px #0002}.cardhead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.cardhead strong{font-size:14px}.tag{border:1px solid #343149;background:#191729;color:#bdb6ff;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:650}.drop{display:block;padding:27px 15px;border:1px dashed #45435a;border-radius:13px;text-align:center;background:var(--panel2);cursor:pointer;transition:.16s}.drop.over,.drop:hover{border-color:var(--accent);background:#151425}.uploadicon{width:42px;height:42px;margin:0 auto 10px;display:grid;place-items:center;border-radius:12px;background:#201d36;color:#c4bcff;font-size:20px}.drop b{display:block;font-size:14px}.drop span{display:block;color:var(--muted);font-size:12px;margin-top:4px}.drop input{display:none}.filebar{display:flex;align-items:center;gap:10px;margin-top:13px;padding:10px 12px;border:1px solid var(--line);border-radius:11px;background:#0d0f15;min-width:0}.fileicon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:9px;background:#1a1d29;color:#b9b3ff;font-size:11px;font-weight:800}.fileinfo{min-width:0;flex:1}.filename{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;font-size:12px}.filesize{color:var(--muted);font-size:11px}.remove{border:0;background:transparent;color:var(--muted);font-size:18px;padding:4px 7px;cursor:pointer}.actions{display:flex;align-items:center;gap:10px;margin-top:15px}.hint{color:var(--muted);font-size:11px;flex:1}button{border:0;border-radius:10px;padding:11px 16px;font:700 13px/1.2 system-ui,sans-serif;cursor:pointer;transition:.15s}button:disabled{opacity:.4;cursor:not-allowed}.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:white;box-shadow:0 8px 22px #6558d933}.primary:not(:disabled):hover{filter:brightness(1.1);transform:translateY(-1px)}.secondary{background:#1b1d27;color:#d5d7e0;border:1px solid #343746}.progresshead{display:flex;align-items:center;justify-content:space-between;gap:12px}.status{font-size:14px;font-weight:700}.elapsed{font:12px ui-monospace,monospace;color:var(--muted)}.version{display:inline-flex;align-items:center;gap:7px;margin-top:8px;color:var(--muted);font-size:12px}.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:17px 0 13px}.step{border-top:2px solid #292c38;padding-top:8px;color:#747a8b;font-size:11px}.step.active{border-color:var(--accent);color:#e3e1ff}.step.done{border-color:var(--green);color:#c5efd9}.console{background:#090b10;border:1px solid #232633;border-radius:11px;padding:12px;height:205px;overflow:auto;font:11px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;color:#aeb6ca;white-space:pre-wrap;word-break:break-word}.logline{display:block}.logline:first-child{color:#c7c1ff}.resultline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.resulttitle{font-weight:750}.resultmeta{font-size:11px;color:var(--muted);margin-top:2px}.notice{border:1px solid #51452d;background:#211d14;color:#e8cf9b;border-radius:10px;padding:10px 12px;font-size:12px;margin:13px 0}.notice.good{border-color:#28513e;background:#102018;color:#b0ebc8}.preview{margin:12px 0 0;background:#090b10;border:1px solid #232633;border-radius:11px;padding:13px;max-height:310px;overflow:auto;color:#cbd2e4;font:11px/1.65 ui-monospace,monospace;white-space:pre}.hidden{display:none!important}.footer{margin:20px 4px 0;color:#686f81;font-size:11px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}.footer a{color:#a29aff;text-decoration:none}.footer a:hover{text-decoration:underline}
 @media(max-width:560px){main{padding:24px 13px 40px}.card{padding:14px;border-radius:14px}.actions{align-items:stretch;flex-direction:column}.actions button{width:100%}.hint{text-align:center}.steps{gap:6px}.step{font-size:10px}.console{height:180px}.resultline{align-items:flex-start}.top{margin-bottom:22px}}
+
+/* Graphite refresh: restrained motion and a monochrome interface. */
+:root{
+  color-scheme:dark;
+  --bg:#08090a;--panel:#121416;--panel2:#0d0f10;--line:#292d30;
+  --text:#f1f3f4;--muted:#92999e;--accent:#d4d9dd;--accent2:#858d93;
+  --green:#aeb8b1;--yellow:#c0b9a7;--red:#c5a6a6
+}
+html{scroll-behavior:smooth}
+body{
+  background:
+    radial-gradient(850px 430px at 50% -190px,rgba(174,184,190,.13),transparent 72%),
+    radial-gradient(540px 360px at 100% 20%,rgba(105,115,122,.065),transparent 72%),
+    var(--bg)
+}
+body:before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.2;
+  background-image:linear-gradient(rgba(255,255,255,.018) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.018) 1px,transparent 1px);
+  background-size:48px 48px;mask-image:linear-gradient(to bottom,black,transparent 76%)
+}
+main{isolation:isolate}
+.top,.hero,.card,.footer{animation:graphite-enter .65s cubic-bezier(.2,.75,.25,1) both}
+.top{animation-delay:.02s}
+.hero{animation-delay:.08s}
+.card:nth-of-type(1){animation-delay:.13s}
+#live,#result{animation:graphite-enter .42s cubic-bezier(.2,.75,.25,1) both}
+.mark{
+  position:relative;overflow:hidden;border-color:#485057;
+  background:linear-gradient(145deg,#3a4146,#171a1c 72%);
+  color:#f4f6f7;box-shadow:0 8px 30px rgba(0,0,0,.36),inset 0 1px rgba(255,255,255,.13)
+}
+.mark:after{
+  content:"";position:absolute;inset:-80% auto -80% -55%;width:42%;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.23),transparent);
+  transform:rotate(22deg);animation:mark-sweep 6.5s ease-in-out infinite
+}
+.brand{color:#d2d7da}
+.hero h1{
+  background:linear-gradient(105deg,#fff 8%,#c5cbd0 48%,#858e94 100%);
+  color:transparent;background-clip:text;-webkit-background-clip:text
+}
+.hero p{color:#a2a9ad}
+.card{
+  background:linear-gradient(160deg,rgba(21,24,26,.97),rgba(13,15,16,.98));
+  border-color:#2c3134;box-shadow:0 20px 60px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.025);
+  transition:border-color .22s ease,transform .22s ease,box-shadow .22s ease
+}
+.card:hover{border-color:#3d4448;box-shadow:0 24px 70px rgba(0,0,0,.33),inset 0 1px rgba(255,255,255,.035)}
+.tag{border-color:#3c4246;background:#1a1e20;color:#d5dadd;letter-spacing:.06em}
+.drop{
+  background:linear-gradient(145deg,#0e1011,#101315);border-color:#454c50;
+  transition:border-color .22s ease,background .22s ease,transform .22s ease,box-shadow .22s ease
+}
+.drop:hover,.drop.over{
+  border-color:#a2abb0;background:#15191b;box-shadow:inset 0 0 0 1px rgba(210,218,222,.06),0 12px 32px rgba(0,0,0,.16);
+  transform:translateY(-2px)
+}
+.uploadicon,.fileicon{background:linear-gradient(145deg,#282e32,#171b1e);color:#e1e5e7;border:1px solid #353d41}
+.filebar{background:#0b0d0e;border-color:#2c3235}
+.remove{transition:color .15s ease,transform .15s ease}
+.remove:hover{color:#fff;transform:rotate(90deg)}
+button{transition:transform .16s ease,filter .18s ease,box-shadow .18s ease,background .18s ease}
+button:active{transform:scale(.975)}
+.primary{
+  color:#111416;background:linear-gradient(135deg,#e2e6e8,#9ca5aa);
+  box-shadow:0 8px 24px rgba(150,160,165,.13),inset 0 1px rgba(255,255,255,.5)
+}
+.primary:not(:disabled):hover{
+  filter:brightness(1.08);transform:translateY(-2px);
+  box-shadow:0 12px 30px rgba(170,180,185,.2),inset 0 1px rgba(255,255,255,.55)
+}
+.secondary{background:#202528;color:#e1e5e7;border-color:#3c4448}
+.step{border-color:#30373b}
+.step.active{border-color:#c1c9cd;color:#f1f3f4}
+.step.done{border-color:#7f9287;color:#c3d0c8}
+.console{background:#080a0b;border-color:#282e31;color:#bdc5c9;box-shadow:inset 0 1px 14px rgba(0,0,0,.24)}
+.logline:first-child{color:#e1e5e7}
+.dot{background:#c1c9cd;box-shadow:0 0 0 4px rgba(193,201,205,.08);animation:dot-breathe 2.4s ease-in-out infinite}
+.notice{border-color:#484c4d;background:#191c1d;color:#d3d7d8}
+.notice.good{border-color:#3c4841;background:#121715;color:#cad4cd}
+.preview{background:#080a0b;border-color:#282e31;color:#d3d9dc}
+.footer{color:#777f84}
+.footer a{color:#c9d0d3}
+.elapsed{color:#b0b8bc}
+@keyframes graphite-enter{
+  from{opacity:0;transform:translateY(12px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes mark-sweep{
+  0%,64%{left:-55%;opacity:0}
+  70%{opacity:1}
+  88%,100%{left:130%;opacity:0}
+}
+@keyframes dot-breathe{
+  0%,100%{box-shadow:0 0 0 4px rgba(193,201,205,.07)}
+  50%{box-shadow:0 0 0 7px rgba(193,201,205,.025)}
+}
+@media(hover:hover){.card:hover{transform:translateY(-1px)}}
+@media(prefers-reduced-motion:reduce){
+  *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+}
+
 </style>
 </head>
 <body>
 <main>
   <div class="top"><div class="mark">S</div><div><div class="brand">STTAR TOOLS</div><div class="subbrand">Lua / Luau analysis workspace</div></div></div>
-  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Version profiles: Luraph v14.7–v14.9 use the native v14 model; v15.0/v15.1 use the native v15 model. v15.2 is not supported on this Linux service.</p></header>
+  <header class="hero"><h1>Sttar Deobfuscator</h1><p>Upload a protected Lua script. The engine detects the Luraph format, runs the recovery pipeline, and prepares a text download.</p><p style="font-size:12px">Version profiles: v14.7–v14.9 use the native v14 model; v15.0/v15.1 use the native v15 model; v15.2 uses a separate experimental Linux engine. v15.2 may return partial recovery, so check the result notice.</p></header>
 
   <section class="card">
     <div class="cardhead"><strong>Source file</strong><span class="tag">AUTO DETECT</span></div>
@@ -291,12 +398,27 @@ async def run_job(job: Job) -> None:
                 "DEVIRT_MAX_FULL_LIFTS": "10",
                 "DEOB_CANDIDATE_TIMEOUT_MS": "600000",
             })
-            command = [
-                str(ENGINE_BIN), str(job.input_path), "-o", str(job.output_path), "--json", "--verbose",
-                "--timeout", str(min(JOB_TIMEOUT, 300)), "--budget", "120", "--max-runs", "12",
-            ]
+            if job.engine_profile == "node-v152":
+                env.update({
+                    "LUAU_BIN": str(LUAU_152_BIN),
+                    "LUAU_AST_BIN": str(LUAU_152_AST_BIN),
+                    "PYTHON_BIN": "/usr/bin/python3",
+                    "DEOB_MEMORY_MIB": "384",
+                    "DEOB_FAST": "1",
+                })
+                command = [
+                    NODE_BIN, str(ENGINE_152_ENTRY), str(job.input_path), "-o", str(job.output_path),
+                    "--timeout", str(min(JOB_TIMEOUT, 60)), "--max-runs", "3", "--devirt-rounds", "30",
+                ]
+                engine_cwd = ENGINE_152_ROOT
+            else:
+                command = [
+                    str(ENGINE_BIN), str(job.input_path), "-o", str(job.output_path), "--json", "--verbose",
+                    "--timeout", str(min(JOB_TIMEOUT, 300)), "--budget", "120", "--max-runs", "12",
+                ]
+                engine_cwd = ENGINE_ROOT
             proc = await asyncio.create_subprocess_exec(
-                *command, cwd=str(ENGINE_ROOT), env=env,
+                *command, cwd=str(engine_cwd), env=env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 start_new_session=True,
@@ -389,6 +511,15 @@ async def run_job(job: Job) -> None:
                 preview = result_file.read(12000).decode("utf-8", errors="replace")
             counts = scan_output(job.output_path)
             syntax_valid, syntax_error = await validate_luau_output(job.output_path)
+            if job.engine_profile == "node-v152":
+                with job.output_path.open("rb") as detected_output:
+                    if b"ENVLOG TRACE:" in detected_output.read(4096):
+                        engine_stats["trace"] = True
+                summaries = engine_stats.get("summaries", [])
+                if summaries:
+                    final_summary = summaries[-1]
+                    engine_stats["functions"] = final_summary["functions"]
+                    engine_stats["unlifted"] = final_summary["unlifted"]
             functions_value = engine_stats.get("functions")
             unlifted_value = engine_stats.get("unlifted")
             functions = int(functions_value) if functions_value is not None else None
@@ -428,7 +559,7 @@ async def run_job(job: Job) -> None:
             }
             job.status = "done"
             add_event(job, "done", **job.result)
-            print(f"[job] {job.filename} | {output_size} output bytes | {elapsed:.1f}s | partial={partial} | engine_unlifted={engine_unlifted} | lift_markers={marker_count} | runtime_stubs={runtime_stubs}", flush=True)
+            print(f"[job] {job.filename} | {output_size} output bytes | {elapsed:.1f}s | partial={partial} | engine_unlifted={engine_unlifted} | lift_markers={counts['lift_markers']} | runtime_stubs={counts['runtime_stubs']}", flush=True)
     except asyncio.CancelledError:
         if proc:
             await kill_process_group(proc)
@@ -454,7 +585,10 @@ async def index(_: web.Request) -> web.Response:
 
 
 async def health(_: web.Request) -> web.Response:
-    engine_ok = ENGINE_BIN.is_file() and LUAU_BIN.is_file() and LUAU_AST_BIN.is_file()
+    engine_ok = (
+        ENGINE_BIN.is_file() and LUAU_BIN.is_file() and LUAU_AST_BIN.is_file()
+        and ENGINE_152_ENTRY.is_file() and LUAU_152_BIN.is_file() and LUAU_152_AST_BIN.is_file()
+    )
     return web.json_response({"status": "ok" if engine_ok else "degraded", "engine": engine_ok}, status=200 if engine_ok else 503)
 
 
@@ -464,7 +598,11 @@ async def create_job(request: web.Request) -> web.Response:
     if Path(filename).suffix.lower() not in {".lua", ".luau", ".txt"}:
         raise web.HTTPUnsupportedMediaType(text="Only .lua, .luau and .txt files are accepted.")
     if not ENGINE_BIN.is_file():
-        raise web.HTTPServiceUnavailable(text="The deobfuscation engine is not installed on this server.")
+        raise web.HTTPServiceUnavailable(text="The native deobfuscation engine is not installed on this server.")
+    if route["profile"] == "node-v152" and not (
+        ENGINE_152_ENTRY.is_file() and LUAU_152_BIN.is_file() and LUAU_152_AST_BIN.is_file()
+    ):
+        raise web.HTTPServiceUnavailable(text="The experimental v15.2 engine is not installed on this server.")
 
     job_id = uuid.uuid4().hex
     folder = Path(tempfile.mkdtemp(prefix=f"sttar-{job_id[:8]}-"))
