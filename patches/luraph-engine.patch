@@ -28,7 +28,7 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 +
  impl Lifter<'_, '_> {
      pub fn index(&mut self, object: &Val, key: &Val) -> Run<Val> {
-@@ -162,16 +183,31 @@ impl Lifter<'_, '_> {
+@@ -162,15 +183,30 @@ impl Lifter<'_, '_> {
              }
              match known {
                  Some(value) => key = Val::int(value),
@@ -62,7 +62,7 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 --- a/src/native/src/devirt/lifter.rs
 +++ b/src/native/src/devirt/lifter.rs
-@@ -139,4 +139,5 @@     pub jit_stack: Option<Rc<Table>>,
+@@ -139,3 +139,5 @@     pub jit_stack: Option<Rc<Table>>,
      unfolding: HashSet<u32>,
 +    /// Tables already materialized into output; do not snapshot them again.
 +    emitted_tables: HashSet<u32>,
@@ -81,20 +81,20 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
                  }
                  if table.is_open() {
                      return unsupported("a table of unknown length as a value");
-@@ -1068,3 +1071,4 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
+@@ -1068,3 +1072,4 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
          let node = function.node;
 -        let text = &self.model.source.text;
 +        let source_file = Rc::clone(&self.model.source);
 +        let text = &source_file.text;
          let start = text.offset(node.at.line, node.at.col)?;
-@@ -1074,5 +1078,6 @@         }
+@@ -1074,5 +1079,6 @@         }
          let mut upvalues = Vec::new();
          let mut parts = Vec::new();
 +        let mut snapshots: Vec<(i64, E)> = Vec::new();
          for (decl, at, field) in uses {
              let value = match (function.env.get(decl)?, field) {
                  (Val::Table(table), Some(field)) => table.int(field),
-@@ -1089,14 +1094,28 @@
+@@ -1089,14 +1095,28 @@
                  Val::Expr(expr) => match &**expr {
                      Expr::Reg(reg) => {
                          self.captured.insert(reg.n);
