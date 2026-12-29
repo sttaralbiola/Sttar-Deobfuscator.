@@ -15,7 +15,7 @@ class SampleRegressionMarkerTests(unittest.TestCase):
         )
 
     def test_closure_and_runtime_stubs_are_detected(self):
-        source = "local f = function(...) --[[ closure ]] end\nlocal function luraph_runtime2() end"
+        source = "local f = function(...) --[[ closure ]] end\nlocal function luraph_runtime() end"
         markers = find_unresolved_markers(source)
         self.assertIn("closure placeholder", markers)
         self.assertIn("runtime stub", markers)
