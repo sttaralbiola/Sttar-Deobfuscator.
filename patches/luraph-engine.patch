@@ -1,7 +1,7 @@
 diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 --- a/src/native/src/devirt/tables.rs
 +++ b/src/native/src/devirt/tables.rs
-@@ -40,6 +40,25 @@ fn field_name(key: &Val) -> Option<Name> {
+@@ -40,5 +40,26 @@ fn field_name(key: &Val) -> Option<Name> {
      }
  }
  
@@ -28,7 +28,7 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 +
  impl Lifter<'_, '_> {
      pub fn index(&mut self, object: &Val, key: &Val) -> Run<Val> {
-@@ -162,14 +181,27 @@         impl Lifter<'_, '_> {
+@@ -162,16 +183,31 @@ impl Lifter<'_, '_> {
              }
              match known {
                  Some(value) => key = Val::int(value),
@@ -59,3 +59,80 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
              }
          }
          let Some(key) = Key::of(&key)? else {
+diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
+--- a/src/native/src/devirt/lifter.rs
++++ b/src/native/src/devirt/lifter.rs
+@@ -139,4 +139,5 @@     pub jit_stack: Option<Rc<Table>>,
+     unfolding: HashSet<u32>,
++    /// Tables already materialized into output; do not snapshot them again.
++    emitted_tables: HashSet<u32>,
+     /// v14: writes to tables that the dump does not have.
+     pub unresolved: HashMap<(Option<Key>, Name), Val>,
+@@ -257,4 +258,5 @@             scope: Scope::new(None),
+             jit_stack: None,
+             unfolding: HashSet::new(),
++            emitted_tables: HashSet::new(),
+             unresolved: HashMap::new(),
+             decisions: Vec::new(),
+@@ -957,5 +959,6 @@             Val::Table(table) => {
++                self.emitted_tables.insert(table.id);
+                 if table.id == self.proto.id {
+                     return Err(Stop::Crash);
+                 }
+                 if table.is_open() {
+                     return unsupported("a table of unknown length as a value");
+@@ -1068,3 +1071,4 @@     fn plain_closure(&mut self, function: &Func) -> Option<Rc<Closure>> {
+         let node = function.node;
+-        let text = &self.model.source.text;
++        let source_file = Rc::clone(&self.model.source);
++        let text = &source_file.text;
+         let start = text.offset(node.at.line, node.at.col)?;
+@@ -1074,5 +1078,6 @@         }
+         let mut upvalues = Vec::new();
+         let mut parts = Vec::new();
++        let mut snapshots: Vec<(i64, E)> = Vec::new();
+         for (decl, at, field) in uses {
+             let value = match (function.env.get(decl)?, field) {
+                 (Val::Table(table), Some(field)) => table.int(field),
+@@ -1089,14 +1094,28 @@
+                 Val::Expr(expr) => match &**expr {
+                     Expr::Reg(reg) => {
+                         self.captured.insert(reg.n);
+                         upvalues.push(value.clone());
+                         super::value::Part::Reg(reg.n)
+                     }
+                     Expr::Global(name) => super::value::Part::Global(Rc::clone(name)),
+-                    _ => return None,
++                    Expr::Bin(..) | Expr::Un(..) | Expr::Index(..) => {
++                        let snapshot = Rc::clone(expr);
++                        let register = self.new_scratch();
++                        snapshots.push((register, snapshot));
++                        upvalues.push(Val::Expr(reg(register)));
++                        super::value::Part::Reg(register)
++                    }
++                    _ => return None,
+                 },
+-                Val::Builtin(name) => {
++                Val::Builtin(name) if field.is_some() => {
+                     super::value::Part::Global(Rc::clone(name))
+                 }
++                Val::Nil | Val::Bool(_) | Val::Num(_) | Val::Str(_) => {
++                    let snapshot = constant(value.clone());
++                    let register = self.new_scratch();
++                    snapshots.push((register, snapshot));
++                    upvalues.push(Val::Expr(reg(register)));
++                    super::value::Part::Reg(register)
++                }
+                 _ => return None,
+             };
+@@ -1102,5 +1121,11 @@             parts.push((from, to, part));
+         }
++        // Keep register captures shared; computed/scalar values are copied at
++        // closure creation and then referenced through their scratch register.
++        for (register, value) in snapshots {
++            self.captured.insert(register);
++            self.assign(reg(register), value);
++        }
+         let source = super::value::Source {
+             text: text.text(node.at, usize::MAX)?,
+             parts,
