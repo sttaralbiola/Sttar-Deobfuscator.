@@ -1,0 +1,30 @@
+name: Rust engine patch build
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "patches/**"
+      - "sample_regression.py"
+      - "tests/**"
+      - ".github/workflows/engine-patch.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  engine-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout wrapper
+        uses: actions/checkout@v4
+
+      - name: Test regression harness
+        run: |
+          python3 -m py_compile sample_regression.py
+          python3 -m unittest discover -s tests -v
+
+      - name: Build patched Rust engine
+        run: docker build --pull --progress=plain -t sttar-deobfuscator-engine-test .
