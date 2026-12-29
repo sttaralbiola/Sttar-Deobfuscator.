@@ -14,6 +14,7 @@ _LIFT_SUMMARY_RE = re.compile(
 _NEEDLES = {
     "lift_markers": b'error("devirt:',
     "runtime_stubs": b"local function luraph_runtime",
+    "closure_stubs": b"--[[ closure ]]",
     "runtime_errors": b'error("Luraph runtime function',
 }
 
@@ -108,6 +109,7 @@ def is_partial_recovery(
         or unstructured_jumps > 0
         or counts.get("lift_markers", 0) > 0
         or counts.get("runtime_stubs", 0) > 0
+        or counts.get("closure_stubs", 0) > 0
         or counts.get("runtime_errors", 0) > 0
         or not syntax_valid
     )
@@ -138,9 +140,10 @@ def recovery_message(
         problems.append(f"{unstructured_jumps} unstructured control-flow jump(s) remain")
     if counts.get("lift_markers", 0):
         problems.append(f"{counts['lift_markers']} unresolved lift marker(s) remain")
-    if counts.get("runtime_stubs", 0) or counts.get("runtime_errors", 0):
+    if counts.get("runtime_stubs", 0) or counts.get("closure_stubs", 0) or counts.get("runtime_errors", 0):
         problems.append(
-            f"{counts.get('runtime_stubs', 0)} runtime stub(s) and "
+            f"{counts.get('closure_stubs', 0)} unresolved closure stub(s), "
+            f"{counts.get('runtime_stubs', 0)} runtime stub(s), and "
             f"{counts.get('runtime_errors', 0)} runtime error placeholder(s) remain"
         )
     if not syntax_valid:
