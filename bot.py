@@ -248,16 +248,19 @@ async def run_job(job: Job) -> None:
                 "HOME": str(job.folder),
                 "NO_COLOR": "1",
                 "DEOB_LUAU_MEM_KB": os.environ.get("DEOB_LUAU_MEM_KB", "327680"),
+                "DEVIRT_MAX_FULL_LIFTS": "10",
+                "DEOB_CANDIDATE_TIMEOUT_MS": "600000",
             })
             command = [
                 str(ENGINE_BIN), str(job.input_path), "-o", str(job.output_path), "--json", "--verbose",
-                "--timeout", str(min(JOB_TIMEOUT, 180)), "--max-runs", "12",
+                "--timeout", str(min(JOB_TIMEOUT, 300)), "--budget", "120", "--max-runs", "12",
             ]
             proc = await asyncio.create_subprocess_exec(
                 *command, cwd=str(ENGINE_ROOT), env=env,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 start_new_session=True,
+                limit=8 * 1024 * 1024,
             )
             job.process = proc
             started = time.monotonic()
