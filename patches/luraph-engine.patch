@@ -1,7 +1,7 @@
 diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
 --- a/src/native/src/devirt/tables.rs
 +++ b/src/native/src/devirt/tables.rs
-@@ -40,6 +40,21 @@ fn field_name(key: &Val) -> Option<Name> {
+@@ -40,6 +40,22 @@ fn field_name(key: &Val) -> Option<Name> {
      }
  }
  
@@ -24,7 +24,7 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
  impl Lifter<'_, '_> {
      pub fn index(&mut self, object: &Val, key: &Val) -> Run<Val> {
          let indexed = |object: E, key: E| Ok(Val::expr(Expr::Index(object, key)));
-@@ -168,12 +183,20 @@ impl Lifter<'_, '_> {
+@@ -168,13 +184,17 @@ impl Lifter<'_, '_> {
              match known {
                  Some(value) => key = Val::int(value),
                  None if self.walk_only && expr.is_missing() => {
@@ -46,7 +46,7 @@ diff --git a/src/native/src/devirt/tables.rs b/src/native/src/devirt/tables.rs
                  }
              }
          }
-@@ -455,3 +478,47 @@ pub fn write_list(list: &List, key: &Val, value: Val) -> Run<()> {
+@@ -455,3 +475,55 @@ pub fn write_list(list: &List, key: &Val, value: Val) -> Run<()> {
      }
      Ok(())
  }
@@ -113,7 +113,7 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
          for (decl, at, field) in uses {
              let value = match (function.env.get(decl)?, field) {
                  (Val::Table(table), Some(field)) => table.int(field),
-@@ -1086,14 +1086,28 @@
+@@ -1086,19 +1087,40 @@
                  Val::Expr(expr) => match &**expr {
                      Expr::Reg(reg) => {
                          self.captured.insert(reg.n);
