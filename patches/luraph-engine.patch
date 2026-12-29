@@ -65,7 +65,7 @@ diff --git a/src/native/src/devirt/lifter.rs b/src/native/src/devirt/lifter.rs
 @@ -139,3 +139,5 @@     pub jit_stack: Option<Rc<Table>>,
      unfolding: HashSet<u32>,
 +    /// Tables already materialized into output; do not snapshot them again.
-+    emitted_tables: HashSet<u32>,
++    pub(super) emitted_tables: HashSet<u32>,
      /// v14: writes to tables that the dump does not have.
      pub unresolved: HashMap<(Option<Key>, Name), Val>,
 @@ -257,4 +258,5 @@             scope: Scope::new(None),
